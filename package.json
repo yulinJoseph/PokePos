@@ -1,0 +1,31 @@
+{
+  "name": "pokepos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run wasm && tsc --noEmit && vite build && node scripts/offline.mjs",
+    "preview": "vite preview",
+    "wasm": "node scripts/wasm.mjs",
+    "data": "node scripts/data.mjs",
+    "test": "npm run wasm && tsc src/model.ts --module esnext --target es2022 --skipLibCheck --outDir .cache && node --test tests/layout.test.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.545.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "csv-parse": "^6.1.0",
+    "pinyin-pro": "^3.27.0",
+    "playwright": "^1.56.0",
+    "prettier": "^3.10.3",
+    "sharp": "^0.34.4",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.0"
+  }
+}
