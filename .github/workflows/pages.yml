@@ -21,11 +21,38 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Install the Rust WebAssembly target
-        run: rustup target add wasm32-unknown-unknown
+          cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+
+      - name: Identify Rust compiler and target libraries
+        id: rust
+        run: |
+          echo "compiler=$(rustc -vV | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "libdir=$(rustc --print target-libdir --target wasm32-unknown-unknown)" >> "$GITHUB_OUTPUT"
+      - name: Cache compiled WASM
+        id: wasm
+        uses: actions/cache@v5
+        with:
+          path: public/boxes.wasm
+          key: boxes-wasm-v1-${{ steps.rust.outputs.compiler }}-${{ hashFiles('core/**', 'scripts/wasm.mjs') }}
+
+      # A cached module needs neither the target libraries nor a compilation.
+      - name: Cache Rust WebAssembly standard library
+        if: steps.wasm.outputs.cache-hit != 'true'
+        id: target
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.rust.outputs.libdir }}
+          key: rust-std-wasm32-unknown-unknown-v1-${{ steps.rust.outputs.compiler }}
+      - name: Install the Rust WebAssembly target
+        if: steps.wasm.outputs.cache-hit != 'true' && steps.target.outputs.cache-hit != 'true'
+        run: rustup target add wasm32-unknown-unknown
+      - name: Compile WASM
+        if: steps.wasm.outputs.cache-hit != 'true'
+        run: npm run wasm
+
+      - run: npm run test:layout
+      - run: npm run build:web
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

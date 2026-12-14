@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run wasm && tsc --noEmit && vite build && node scripts/offline.mjs",
+    "build": "npm run wasm && npm run build:web",
+    "build:web": "tsc --noEmit && vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "wasm": "node scripts/wasm.mjs",
     "data": "node scripts/data.mjs",
-    "test": "npm run wasm && tsc src/model.ts --module esnext --target es2022 --skipLibCheck --outDir .cache && node --test tests/layout.test.mjs"
+    "test": "npm run wasm && npm run test:layout",
+    "test:layout": "tsc src/model.ts --module esnext --target es2022 --skipLibCheck --outDir .cache && node --test tests/layout.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.545.0",
