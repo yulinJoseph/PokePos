@@ -6,6 +6,7 @@ try {
   const ctx = await browser.newContext({
     hasTouch: true,
     isMobile: true,
+    locale: 'zh-CN',
     viewport: { width: 390, height: 844 },
   })
   const p = await ctx.newPage()
@@ -15,6 +16,9 @@ try {
   await p.goto(process.argv[2] || 'http://127.0.0.1:4174/')
   await p.waitForSelector('.cell')
   const input = p.getByRole('combobox', { name: '查找宝可梦' })
+  const language = p.locator('.language select')
+  const dex = p.locator('.dex select')
+  const query = p.locator('.search input')
   for (const [width, height] of [
     [320, 700],
     [390, 844],
@@ -96,34 +100,60 @@ try {
   await p.locator('.picker button').first().tap()
   await p.locator('.cell').nth(4).tap()
   assert.match(await p.locator('.bio p').innerText(), /雌性/)
+  for (const [code, title, sex] of [
+    ['en', 'Oinkologne', 'Female'],
+    ['ja', 'パフュートン', 'メス'],
+    ['zh-TW', '飄香豚', '雌性'],
+    ['zh-CN', '飘香豚', '雌性'],
+  ]) {
+    await language.selectOption(code)
+    assert.equal(await p.locator('html').getAttribute('lang'), code)
+    assert.equal(await p.locator('.bio h2').innerText(), title)
+    assert.ok((await p.locator('.bio p').innerText()).includes(sex))
+    assert.deepEqual(await p.locator('.location strong').allTextContents(), ['01', '01', '05'])
+    assert.equal(await dex.inputValue(), 'sv')
+    await p.setViewportSize({ width: 320, height: 720 })
+    assert.equal(await p.evaluate(() => document.body.scrollWidth), 320)
+  }
+  await p.setViewportSize({ width: 390, height: 844 })
   await p.locator('.settings').tap()
   await p.getByRole('switch').first().tap()
   await p.locator('dialog .primary').tap()
   assert.match(await p.locator('.bio p').innerText(), /共用/)
-  await p.locator('select').selectOption('national')
+  await dex.selectOption('national')
   await p.locator('.jump>button').tap()
   await p.locator('.picker button').first().tap()
   assert.equal(await p.locator('.bio h2').innerText(), '妙蛙花')
+  await language.selectOption('en')
+  await query.fill('ヒトカゲ')
+  await query.press('Enter')
+  assert.equal(await p.locator('.bio h2').innerText(), 'Charizard')
   await p.waitForFunction(() => !!navigator.serviceWorker.controller)
   await ctx.setOffline(true)
   await p.reload()
+  assert.equal(await language.inputValue(), 'en')
+  assert.equal(await dex.inputValue(), 'national')
+  await language.selectOption('zh-CN')
   await input.fill('小火龙')
   await input.press('Enter')
   assert.equal(await p.locator('.bio h2').innerText(), '喷火龙')
-  assert.equal(await p.locator('select').inputValue(), 'national')
+  assert.equal(await dex.inputValue(), 'national')
   await p.locator('.settings').tap()
   assert.equal(await p.getByRole('switch').first().isChecked(), false)
   await p.goto(pathToFileURL('PokePos.html').href)
   await input.fill('新叶喵')
   await input.press('Enter')
   assert.equal(await p.locator('.bio h2').innerText(), '魔幻假面喵')
+  await language.selectOption('ja')
+  assert.equal(await p.locator('.bio h2').innerText(), 'マスカーニャ')
+  assert.equal(await p.locator('.evolution h3').innerText(), '進化の流れ')
   assert.ok(
     await p
       .locator('.hero .sprite')
       .evaluate((el) => getComputedStyle(el).backgroundImage.includes('data:image/webp')),
   )
   assert.deepEqual(errors, [])
-  console.log('Passed responsive, touch, search, version, settings, offline reload')
+  console.log('Passed responsive, touch, multilingual search, version, settings, offline reload')
 } finally {
   await browser.close()
 }

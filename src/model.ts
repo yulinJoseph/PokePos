@@ -1,44 +1,23 @@
-export type Mode = 'sv' | 'national' | 'kanto'
-export const versions = { sv: '宝可梦 朱／紫', national: '全国图鉴', kanto: '关都图鉴 · 初代' }
-export const sections = ['帕底亚', '北上乡', '蓝莓']
-export const options = [
-  ['显著性别差异', '飘香豚、火炎狮、河马兽、超能妙喵、爱管侍、幽尾玄鱼、高傲雉鸡、胖嘟嘟'],
-  ['地区形态', '例如雷丘与阿罗拉雷丘'],
-  ['不同形态', '例如洛托姆的电器形态、鬃岩狼人的不同样子'],
-  ['颜色与装饰', '例如花洁夫人的花色、霜奶仙的口味与装饰'],
-  ['花纹与图案', '例如彩粉蝶的不同花纹、未知图腾的字形'],
-]
+import { locales, messages, type Locale } from './i18n.js'
+export type Mode = keyof typeof messages.en.versions
 export const defaults = 7
-export const typeNames = [
-  '',
-  '一般',
-  '格斗',
-  '飞行',
-  '毒',
-  '地面',
-  '岩石',
-  '虫',
-  '幽灵',
-  '钢',
-  '火',
-  '水',
-  '草',
-  '电',
-  '超能力',
-  '冰',
-  '龙',
-  '恶',
-  '妖精',
-]
-const englishTypes =
-  ' normal fighting flying poison ground rock bug ghost steel fire water grass electric psychic ice dragon dark fairy'.split(
-    ' ',
-  )
-type Form = { pic: number; label: string; types: number[]; flag: number; keywords: string[] }
+type Form = {
+  pic: number
+  label: string
+  code?: string
+  tw?: string
+  en?: string
+  ja?: string
+  types: number[]
+  flag: number
+  keywords: string[]
+}
 type Species = {
   id: number
   name: string
   en: string
+  tw: string
+  ja: string
   parent: number
   keywords: string[]
   dex: Record<number, number>
@@ -61,10 +40,13 @@ export type Slot = Candidate & {
   variants: Form[]
 }
 export const pad = (x: number, n = 2) => String(x).padStart(n, '0')
-export const locationText = (s: Slot) =>
-  '第 ' + s.box + ' 盒 · 第 ' + s.row + ' 行 · 第 ' + s.col + ' 列'
-export const label = (s: Slot) =>
-  s.variants.length > 1 ? s.variants.length + ' 种形态共用' : s.form.label
+export function translated(value: Species | Form, locale: Locale) {
+  const zh = 'name' in value ? value.name : value.label
+  if (!zh || locale === 'zh-CN') return zh
+  return value[locale === 'zh-TW' ? 'tw' : locale] || value.en || zh
+}
+export const label = (s: Slot, locale: Locale) =>
+  s.variants.length > 1 ? messages[locale].shared(s.variants.length) : translated(s.form, locale)
 
 function candidates(catalog: Catalog, mode: Mode) {
   const out: Candidate[] = []
@@ -135,7 +117,7 @@ export function arrange(core: Core, catalog: Catalog, mode: Mode, flags: number)
     const chain = [species]
     while (present.has(chain[0].parent)) chain.unshift(catalog[chain[0].parent])
     // Bloodmoon Ursaluna is encountered on its own.
-    if (species.id === 901 && form.label === '赫月') chain.splice(0, chain.length - 1)
+    if (species.id === 901 && form.code === 'bloodmoon') chain.splice(0, chain.length - 1)
     cells[pos] = {
       ...item,
       pos,
@@ -159,6 +141,8 @@ export function chainImage(s: Slot, member: Species) {
 }
 const clean = (s: string) =>
   s
+    .normalize('NFKC')
+    .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60))
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f\s.·’'：:#（）()\-]/g, '')
@@ -166,28 +150,23 @@ function score(raw: string, query: string) {
   const v = clean(raw)
   return v === query ? 0 : v.startsWith(query) ? 2 : v.includes(query) ? 4 : 100
 }
+const typeIds = new Map<string, number>()
+for (const language of locales)
+  messages[language].types.forEach((name, id) => {
+    if (id) typeIds.set(clean(name), id)
+  })
 function parseTypes(raw: string) {
-  const q = raw
-    .trim()
-    .toLowerCase()
-    .replace(/属性|系/g, '')
-  const tokens = q.split(/[\s,/，、+]+/).filter(Boolean)
-  const ids = tokens.map((t) => Math.max(typeNames.indexOf(t), englishTypes.indexOf(t)))
-  if (ids.every((n) => n > 0)) return ids
-  for (let a = 1; a < typeNames.length; a++) {
-    if (!q.startsWith(typeNames[a])) continue
-    const b = typeNames.indexOf(q.slice(typeNames[a].length))
-    if (b > 0) return [a, b]
+  const q = clean(raw.replace(/属性|屬性|系|タイプ|[\/,，、+]/g, ''))
+  const one = typeIds.get(q)
+  if (one) return [one]
+  for (const [name, id] of typeIds) {
+    if (!q.startsWith(name)) continue
+    const other = typeIds.get(q.slice(name.length))
+    if (other) return [id, other]
   }
   return []
 }
-const regional: Record<number, string> = {
-  980: '帕底亚乌波',
-  195: '普通乌波',
-  902: '白条纹野蛮鲈鱼',
-  904: '洗翠千针鱼',
-}
-export function search(slots: Slot[], raw: string, mode: Mode) {
+export function search(slots: Slot[], raw: string, mode: Mode, locale: Locale = 'zh-CN') {
   const q = clean(raw)
   if (!q) return []
   const numeric = /^\d+$/.test(q)
@@ -196,7 +175,7 @@ export function search(slots: Slot[], raw: string, mode: Mode) {
   for (const slot of slots) {
     if (typeQuery.length) {
       const form = slot.variants.find((v) => typeQuery.every((id) => v.types.includes(id)))
-      if (form) matches.push({ slot, rank: 0, via: form !== slot.form ? form.label : '' })
+      if (form) matches.push({ slot, rank: 0, via: form !== slot.form ? translated(form, locale) : '' })
       continue
     }
     let rank = 100,
@@ -209,29 +188,37 @@ export function search(slots: Slot[], raw: string, mode: Mode) {
     }
     for (const member of slot.chain) {
       const final = member.id === slot.species.id
-      const alias = final ? '' : member.name
+      const alias = final ? '' : translated(member, locale)
       if (numeric) {
         if (mode === 'sv' && Object.values(member.dex).includes(+q)) consider(final ? 0 : 1, alias)
         if (member.id === +q) consider(mode === 'sv' ? 3 : 0, alias)
       } else {
-        const r = Math.min(...[member.name, member.en, ...member.keywords].map((v) => score(v, q)))
+        const r = Math.min(
+          ...[member.name, member.tw, member.en, member.ja, ...member.keywords].map((v) => score(v, q)),
+        )
         consider(r + (final ? 0 : 1), alias)
       }
     }
     if (!numeric) {
       for (const f of slot.variants) {
         if (!f.label) continue
-        const tag = f.label.replace(/的样子|形态|[（）]/g, '')
-        const n = slot.species.name
-        const r = Math.min(
-          ...[tag, tag + n, n + tag, tag.slice(0, 3) + n, f.label, ...f.keywords].map((x) =>
-            score(x, q),
-          ),
-        )
-        consider(r + 1, slot.variants.length > 1 ? f.label : '')
+        const viaForm = slot.variants.length > 1 ? translated(f, locale) : ''
+        for (const keyword of f.keywords) consider(score(keyword, q) + 1, viaForm)
+        for (const language of locales) {
+          const full = translated(f, language)
+          const tag = full.replace(/的样子|的樣子|形态|形態|のすがた| Forme?|[（）]/g, '')
+          const n = translated(slot.species, language)
+          const r = Math.min(
+            ...[full, tag, tag + n, n + tag, tag.split(/[（(]/)[0] + n].map((x) => score(x, q)),
+          )
+          consider(r + 1, viaForm)
+        }
       }
-      const key = regional[slot.species.id]
-      if (key) consider(score(key, q), key)
+      const id = slot.species.id
+      for (const language of locales) {
+        const key = messages[language].regional[id]
+        if (key) consider(score(key, q), messages[locale].regional[id])
+      }
     }
     if (rank < 100) matches.push({ slot, rank, via })
   }

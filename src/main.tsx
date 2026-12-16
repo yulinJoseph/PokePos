@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -11,6 +11,7 @@ import {
   Crosshair,
   Dna,
   Flame,
+  Globe,
   Leaf,
   MapPin,
   Search,
@@ -33,19 +34,8 @@ import {
   Gem,
   Shell,
 } from 'lucide-react'
-import {
-  arrange,
-  chainImage,
-  defaults,
-  label,
-  locationText,
-  options,
-  pad,
-  search,
-  sections,
-  typeNames,
-  versions,
-} from './model'
+import { arrange, chainImage, defaults, label, pad, search, translated } from './model'
+import { detectLocale, languages, locales, messages, type Locale } from './i18n'
 import type { Catalog, Core, Mode, Slot } from './model'
 import { useBoxSwipe } from './useBoxSwipe'
 import './style.css'
@@ -93,6 +83,22 @@ const colors = [
   '#d56fae',
 ]
 let atlasRows = 1
+const languageKey = 'pokepos-language'
+function readLanguage(): Locale {
+  try {
+    const saved = localStorage.getItem(languageKey)
+    if (saved && Object.hasOwn(languages, saved)) return saved as Locale
+  } catch {
+    /* Fall back to browser preferences. */
+  }
+  return detectLocale(navigator.languages || [navigator.language])
+}
+const initialLanguage = readLanguage()
+const Language = createContext<Locale>(initialLanguage)
+function setDocumentLanguage(locale: Locale) {
+  document.documentElement.lang = locale
+  document.title = 'PokePos · ' + messages[locale].title
+}
 function Sprite({ id }: { id: number }) {
   return (
     <span
@@ -107,6 +113,7 @@ function Sprite({ id }: { id: number }) {
   )
 }
 function Types({ slot }: { slot: Slot }) {
+  const typeNames = messages[useContext(Language)].types
   return (
     <span className="types">
       {slot.form.types.map((t) => {
@@ -122,30 +129,32 @@ function Types({ slot }: { slot: Slot }) {
   )
 }
 function Location({ slot: s }: { slot: Slot }) {
+  const t = messages[useContext(Language)]
   return (
-    <div className="location" aria-label={locationText(s)}>
+    <div className="location" aria-label={t.position(s)}>
       {[s.box, s.row, s.col].map((v, i) => (
         <div key={i}>
           <strong>{pad(v)}</strong>
-          <span>{['盒子', '行', '列'][i]}</span>
+          <span>{t.coordinates[i]}</span>
         </div>
       ))}
     </div>
   )
 }
 function Evolution({ slot: s }: { slot: Slot }) {
+  const locale = useContext(Language)
   return (
     <div className="evolution">
       <h3>
         <Dna size={19} />
-        进化链
+        {messages[locale].evolution}
       </h3>
       <div className="chain">
         {s.chain.map((m, i) => (
           <div key={m.id}>
             {i > 0 && <ArrowRight size={17} />}
             <Sprite id={chainImage(s, m)} />
-            <span>{m.name}</span>
+            <span>{translated(m, locale)}</span>
           </div>
         ))}
       </div>
@@ -164,6 +173,7 @@ function Settings({
   mode: Mode
 }) {
   const [draft, setDraft] = useState(flags)
+  const t = messages[useContext(Language)]
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
@@ -183,17 +193,13 @@ function Settings({
         }}
       >
         <div className="dialogHead">
-          <h2>形态设置</h2>
-          <button aria-label="关闭" type="button" onClick={close}>
+          <h2>{t.settings}</h2>
+          <button aria-label={t.close} type="button" onClick={close}>
             <X />
           </button>
         </div>
-        <p>
-          {mode === 'kanto'
-            ? '初代图鉴仅收录基本形态，以下设置在其他图鉴中生效。'
-            : '开启后，所选形态各占一格。调整设置会重新计算盒子位置。'}
-        </p>
-        {options.map(([title, note], i) => (
+        <p>{mode === 'kanto' ? t.kantoNote : t.note}</p>
+        {t.options.map(([title, note], i) => (
           <label key={i}>
             <span>
               {title}
@@ -209,11 +215,11 @@ function Settings({
         ))}
         <div className="actions">
           <button type="button" onClick={() => setDraft(defaults)}>
-            恢复默认
+            {t.reset}
           </button>
           <button className="primary">
             <Check size={18} />
-            应用设置
+            {t.apply}
           </button>
         </div>
       </form>
@@ -223,7 +229,7 @@ function Settings({
 function readPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem('pokepos-v1') || '{}')
-    if (Object.hasOwn(versions, p.mode) && Number.isInteger(p.flags))
+    if (Object.hasOwn(messages.en.versions, p.mode) && Number.isInteger(p.flags))
       return p as { mode: Mode; flags: number }
   } catch {
     /* Storage may be unavailable in private browsing. */
@@ -232,6 +238,18 @@ function readPrefs() {
 }
 
 function App({ core, catalog }: { core: Core; catalog: Catalog }) {
+  const [locale, setLocale] = useState(initialLanguage)
+  const t = messages[locale]
+  const { versions, sections } = t
+  function switchLanguage(next: Locale) {
+    setLocale(next)
+    setDocumentLanguage(next)
+    try {
+      localStorage.setItem(languageKey, next)
+    } catch {
+      /* This session still uses the selection. */
+    }
+  }
   const [{ mode, flags }, setPrefs] = useState(readPrefs)
   const [pos, setPos] = useState(0)
   const [query, setQuery] = useState('')
@@ -246,12 +264,12 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
     () => arrange(core, catalog, mode, flags),
     [core, catalog, mode, flags],
   )
-  const matches = useMemo(() => search(slots, query, mode), [slots, query, mode])
+  const matches = useMemo(() => search(slots, query, mode, locale), [slots, query, mode, locale])
   const s = cells[pos] || slots[0]
   const grid = useBoxSwipe((step) => go(s.box + step))
   const start = (s.box - 1) * 30
   const open = focus && !!query.trim()
-  const section = mode === 'sv' ? sections[s.region] : mode === 'kanto' ? '关都' : '全国'
+  const section = mode === 'sv' ? sections[s.region] : t[mode]
   useEffect(() => {
     try {
       localStorage.setItem('pokepos-v1', JSON.stringify({ mode, flags }))
@@ -261,7 +279,7 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
   }, [mode, flags])
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
-      if (settings || e.isComposing) return
+      if (settings || e.isComposing || e.target instanceof HTMLSelectElement) return
       if (e.key === 'Escape') {
         setJump(false)
         setFocus(false)
@@ -309,7 +327,7 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
     else input.current?.focus()
   }
   return (
-    <>
+    <Language.Provider value={locale}>
       <header>
         <div className="wrap bar">
           <div className="brand">
@@ -317,15 +335,16 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
             <b>
               Poke<i>Pos</i>
             </b>
-            <span>宝可梦盒子助手</span>
+            <span>{t.title}</span>
           </div>
           <div className="tools">
-            <label className="version">
+            <label className="version dex">
               <span className={'edition ' + mode} />
-              {versions[mode]}
+              <span className="dexName">{versions[mode]}</span>
+              <span className="dexShort">{mode === 'sv' ? t.shortSV : section}</span>
               <ChevronDown size={16} />
               <select
-                aria-label="切换图鉴"
+                aria-label={t.dex}
                 value={mode}
                 onChange={(e) => change(e.target.value as Mode, flags)}
               >
@@ -336,9 +355,25 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
                 ))}
               </select>
             </label>
-            <button className="settings" aria-label="形态设置" onClick={() => setSettings(true)}>
+            <label className="version language" title={t.language}>
+              <Globe size={18} />
+              <span>{languages[locale]}</span>
+              <ChevronDown size={16} />
+              <select
+                aria-label={t.language}
+                value={locale}
+                onChange={(e) => switchLanguage(e.target.value as Locale)}
+              >
+                {locales.map((id) => (
+                  <option key={id} value={id} lang={id}>
+                    {languages[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="settings" aria-label={t.settings} onClick={() => setSettings(true)}>
               <SlidersHorizontal size={18} />
-              <span>形态设置</span>
+              <span>{t.settings}</span>
             </button>
           </div>
         </div>
@@ -358,11 +393,11 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
             enterKeyHint="search"
             autoComplete="off"
             role="combobox"
-            aria-label="查找宝可梦"
+            aria-label={t.search}
             aria-expanded={open}
             aria-controls="matches"
             aria-activedescendant={open ? 'r' + cursor : undefined}
-            placeholder="搜索名称、拼音、英文、属性或编号"
+            placeholder={t.hint}
             onFocus={() => {
               setFocus(true)
               setJump(false)
@@ -387,7 +422,7 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
           />
           {query ? (
             <button
-              aria-label="清空"
+              aria-label={t.clear}
               onClick={() => {
                 update('')
                 input.current?.focus()
@@ -400,7 +435,7 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
           )}
           <button className="primary" onClick={submit}>
             <Crosshair size={18} />
-            定位
+            {t.locate}
           </button>
           {open && (
             <div
@@ -413,14 +448,13 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
                 if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) setLimit(limit + 30)
               }}
             >
-              <p>
-                {matches.length
-                  ? '找到 ' + matches.length + ' 个位置'
-                  : '未找到匹配的宝可梦，请换个关键词或图鉴'}
-              </p>
+              <p>{matches.length ? t.results(matches.length) : t.noResults}</p>
               {matches.slice(0, limit).map(({ slot: m, via }, i) => (
                 <button
                   key={m.pos}
+                  aria-label={[translated(m.species, locale), label(m, locale), via, t.position(m)]
+                    .filter(Boolean)
+                    .join(' · ')}
                   id={'r' + i}
                   role="option"
                   aria-selected={cursor === i}
@@ -429,15 +463,14 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
                 >
                   <Sprite id={m.form.pic} />
                   <div>
-                    <b>{m.species.name}</b> <small>{label(m)}</small>
+                    <b>{translated(m.species, locale)}</b> <small>{label(m, locale)}</small>
                     <span>
                       {via ? via + ' → ' : ''}
-                      {m.species.en} · {m.form.types.map((t) => typeNames[t]).join(' / ')}
+                      {locale === 'en' && !via ? '#' + pad(m.num, 3) : m.species.en} ·{' '}
+                      {m.form.types.map((id) => t.types[id]).join(' / ')}
                     </span>
                   </div>
-                  <em>
-                    {m.box} 盒 · {m.row} 行 · {m.col} 列
-                  </em>
+                  <em>{t.compact(m)}</em>
                 </button>
               ))}
             </div>
@@ -454,7 +487,9 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
               >
                 <button aria-expanded={jump} onClick={() => setJump(!jump)}>
                   <Boxes size={24} />
-                  <b>盒子 {pad(s.box)}</b>
+                  <b>
+                    {t.coordinates[0]} {pad(s.box)}
+                  </b>
                   <ChevronDown size={17} />
                 </button>
                 {jump && (
@@ -477,11 +512,11 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
                 <span>
                   {s.box} / {boxes.length}
                 </span>
-                <button aria-label="上一盒" disabled={s.box === 1} onClick={() => go(s.box - 1)}>
+                <button aria-label={t.previous} disabled={s.box === 1} onClick={() => go(s.box - 1)}>
                   <ChevronLeft />
                 </button>
                 <button
-                  aria-label="下一盒"
+                  aria-label={t.next}
                   disabled={s.box === boxes.length}
                   onClick={() => go(s.box + 1)}
                 >
@@ -506,23 +541,25 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
                   <button
                     className="cell"
                     key={i}
-                    title={m.species.name + ' ' + label(m)}
-                    aria-label={m.species.name + ' ' + label(m) + ' ' + locationText(m)}
+                    title={translated(m.species, locale) + ' ' + label(m, locale)}
+                    aria-label={[translated(m.species, locale), label(m, locale), t.position(m)]
+                      .filter(Boolean)
+                      .join(' · ')}
                     aria-pressed={s.pos === m.pos}
                     onClick={() => choose(m)}
                   >
                     <Sprite id={m.form.pic} />
                     <span>
-                      {m.species.name}
-                      {m.variants.length === 1 && m.form.label === '雌性' ? (
+                      {translated(m.species, locale)}
+                      {m.variants.length === 1 && m.form.code === 'female' ? (
                         <i className="female">♀</i>
-                      ) : m.variants.length === 1 && m.form.label === '雄性' ? (
+                      ) : m.variants.length === 1 && m.form.code === 'male' ? (
                         <i>♂</i>
                       ) : null}
                     </span>
                   </button>
                 ) : (
-                  <div key={i} className="cell empty" aria-label="空位" />
+                  <div key={i} className="cell empty" aria-label={t.empty} />
                 ),
               ])}
             </div>
@@ -541,7 +578,7 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
             ) : (
               <div className="total">
                 <Box size={16} />
-                {section}图鉴 · {slots.length} 个位置
+                {versions[mode]} · {t.slots(slots.length)}
               </div>
             )}
           </section>
@@ -556,10 +593,9 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
               <Sprite id={s.form.pic} />
             </div>
             <div className="bio">
-              <h2>{s.species.name}</h2>
+              <h2>{translated(s.species, locale)}</h2>
               <p>
-                {s.species.en}
-                {label(s) && ' · ' + label(s)}
+                {[locale === 'en' ? '' : s.species.en, label(s, locale)].filter(Boolean).join(' · ')}
               </p>
               <Types slot={s} />
             </div>
@@ -568,9 +604,9 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
           </aside>
         </div>
         <footer>
-          <span>仅为最终进化形态预留位置</span>
+          <span>{t.rule}</span>
           <span>
-            {slots.length} 个位置 · {boxes.length} 个盒子
+            {t.slots(slots.length)} · {t.boxes(boxes.length)}
           </span>
         </footer>
       </main>
@@ -582,11 +618,13 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
           apply={(n) => change(mode, n)}
         />
       )}
-    </>
+    </Language.Provider>
   )
 }
 
 const root = createRoot(document.getElementById('root')!)
+setDocumentLanguage(initialLanguage)
+root.render(<p style={{ textAlign: 'center', margin: 32 }}>{messages[initialLanguage].loading}</p>)
 Promise.all([
   fetch('./boxes.wasm')
     .then((r) => r.arrayBuffer())
@@ -599,4 +637,4 @@ Promise.all([
     if (import.meta.env.PROD && location.protocol !== 'file:' && 'serviceWorker' in navigator)
       navigator.serviceWorker.register('./sw.js').catch(console.warn)
   })
-  .catch(() => root.render(<p className="wrap">图鉴加载失败，请检查网络后刷新页面。</p>))
+  .catch(() => root.render(<p className="wrap">{messages[initialLanguage].error}</p>))

@@ -133,6 +133,33 @@ nav button {
   opacity: 0;
   width: 100%;
 }
+.dexShort,
+.bio p:empty {
+  display: none;
+}
+.language {
+  justify-content: center;
+}
+.bio p:empty + .types {
+  margin-top: 9px;
+}
+.results button > div,
+.bio h2,
+.chain div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cell > span:last-child {
+  max-width: 96%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.picker small {
+  white-space: nowrap;
+}
+.types {
+  flex-wrap: wrap;
+}
 .version:focus-within {
   outline: 2px solid #1db697;
 }
@@ -1020,5 +1047,93 @@ form input:checked:before {
   .grid {
     margin-inline: calc(50% - 50vw);
     padding-inline: calc(50vw - 50%);
+  }
+}
+@media (max-width: 1000px) {
+  .language > span,
+  .language svg:last-of-type {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  .brand > span {
+    display: none;
+  }
+}
+@media (min-width: 551px) and (max-width: 960px) {
+  .cell:lang(ja) > span:last-child {
+    font-size: min(10px, 13cqw);
+  }
+}
+@media (max-width: 550px) {
+  .dexName {
+    display: none;
+  }
+  .dexShort {
+    display: inline;
+  }
+  .language,
+  .settings {
+    width: 35px;
+    padding: 0;
+  }
+  .regions button:lang(en),
+  .regions button:lang(ja) {
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.15;
+    height: 42px;
+  }
+  .location:lang(ja) div:first-child {
+    flex: 1.5;
+  }
+  .location:lang(ja) span {
+    font-size: 10px;
+  }
+  .bio h2:lang(en) {
+    font-size: clamp(14px, 3.7vw, 19px);
+  }
+  .types:lang(en) svg,
+  .types:lang(ja) svg {
+    display: none;
+  }
+  .types:lang(en) > span,
+  .types:lang(ja) > span {
+    font-size: 10px;
+    padding: 3px 5px;
+  }
+  .picker {
+    width: min(320px, 84vw);
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .jump b:lang(ja) {
+    font-size: 15px;
+  }
+}
+@media (max-width: 380px) {
+  .version.dex {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .chain:lang(en) div {
+    font-size: 10px;
+  }
+  .chain:lang(en) {
+    gap: 16px;
+  }
+  .chain:lang(en) svg {
+    left: -16px;
+  }
+  .jump:lang(ja) svg:first-child {
+    display: none;
+  }
+  .tag:lang(ja) {
+    font-size: 11px;
+  }
+  .regions button:lang(ja) {
+    font-size: 11px;
+  }
+  .location:lang(ja) span {
+    font-size: 9px;
   }
 }

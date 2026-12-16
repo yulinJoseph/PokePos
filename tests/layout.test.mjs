@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { arrange, search, defaults } from '../.cache/model.js'
+import { arrange, search, defaults, translated, label } from '../.cache/model.js'
+import { detectLocale, locales, messages } from '../.cache/i18n.js'
 
 const core = (await WebAssembly.instantiate(readFileSync('public/boxes.wasm'))).instance.exports
 const { catalog } = JSON.parse(readFileSync('public/catalog.json'))
@@ -9,6 +10,47 @@ const layout = (flags = defaults, mode = 'sv') => arrange(core, catalog, mode, f
 const normal = layout()
 const find = (q, view = normal, mode = 'sv') => search(view.slots, q, mode).map((x) => x.slot)
 const ids = (q) => find(q).map((s) => s.species.id)
+test('uses supported browser languages and respects Chinese scripts', () => {
+  assert.equal(detectLocale(['zh-Hant-HK']), 'zh-TW')
+  assert.equal(detectLocale(['zh-Hans-TW']), 'zh-CN')
+  assert.equal(detectLocale(['zh-TW']), 'zh-TW')
+  assert.equal(detectLocale(['de-DE', 'ja-JP', 'en-US']), 'ja')
+  assert.equal(detectLocale(['en-GB']), 'en')
+  assert.equal(detectLocale(['fr']), 'zh-CN')
+})
+test('species, form labels, type names and setting order are covered for every locale', () => {
+  for (const l of locales) {
+    assert.equal(messages[l].types.length, 19)
+    assert.equal(messages[l].options.length, 5)
+    for (const species of Object.values(catalog)) {
+      assert.ok(translated(species, l))
+      if (species.forms.length > 1) {
+        const labels = species.forms.map((f) => translated(f, l))
+        assert.ok(labels.every(Boolean))
+        assert.equal(new Set(labels).size, labels.length, species.en + ' ' + l)
+      }
+    }
+  }
+  assert.equal(label(normal.slots[3], 'en'), 'Male')
+  assert.equal(label(normal.slots[4], 'ja'), 'メス')
+  assert.equal(label(find('飘香豚', layout(0))[0], 'en'), '2 forms share this slot')
+})
+test('cross-language queries resolve to the same box, row and column', () => {
+  for (const q of ['新葉喵', 'ニャオハ', 'にゃおは', 'Sprigatito', 'xym']) {
+    const hit = search(normal.slots, q, 'sv', 'en')[0]
+    assert.equal(hit.via, 'Sprigatito')
+    assert.equal(hit.slot.pos, 0)
+  }
+  for (const q of ['みず ひこう', 'ミズ/ヒコウ', '水飛行', 'water flying'])
+    assert.deepEqual(ids(q), ids('水 飞行'))
+  for (const q of ['イーブイ', 'Eevee', '伊布'])
+    assert.deepEqual(ids(q), [134, 135, 136, 196, 197, 470, 471, 700])
+  for (const q of ['阿羅拉雷丘', 'アローラライチュウ', 'Alolan Raichu'])
+    assert.equal(find(q)[0].pos, find('阿罗拉雷丘')[0].pos)
+  assert.deepEqual(ids('Paldean Wooper'), [980])
+  assert.deepEqual(ids('パルデアのウパー'), [980])
+  assert.equal(find('Bloodmoon')[0].chain.length, 1)
+})
 test('regional data coverage and version-specific final evolutions', () => {
   assert.equal(Object.keys(catalog).length, 1025)
   assert.deepEqual(

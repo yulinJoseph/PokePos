@@ -1,1 +1,1 @@
-{"name":"PokePos 宝可梦盒子助手","short_name":"PokePos","start_url":"./","display":"standalone","theme_color":"#f3f7fa","background_color":"#f3f7fa","icons":[{"src":"./ball.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"PokePos","short_name":"PokePos","start_url":"./","display":"standalone","theme_color":"#f3f7fa","background_color":"#f3f7fa","icons":[{"src":"./ball.svg","sizes":"any","type":"image/svg+xml"}]}

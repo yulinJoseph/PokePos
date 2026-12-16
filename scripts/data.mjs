@@ -21,11 +21,10 @@ for (const row of read('pokemon_dex_numbers')) {
   if ([31, 32, 33].includes(+row.pokedex_id))
     (dex[row.species_id] ??= {})[row.pokedex_id] = +row.pokedex_number
 }
-const formNames = new Map(
-  read('pokemon_form_names')
-    .filter((r) => r.local_language_id === '12')
-    .map((r) => [r.pokemon_form_id, r.form_name]),
-)
+const formNames = {}
+for (const row of read('pokemon_form_names')) {
+  ;(formNames[row.pokemon_form_id] ??= {})[row.local_language_id] = row.form_name
+}
 const pokemon = new Map(read('pokemon').map((r) => [r.id, +r.species_id]))
 const GENDER = 1,
   REGION = 2,
@@ -43,23 +42,51 @@ const otherForms = [
   10025, 10086, 10123, 10124, 10125, 10126, 10152, 10184, 10186, 10191, 10245, 10246, 10248, 10249,
   10254, 10255, 10257, 10258, 10259, 10272, 10273, 10274, 10275,
 ]
+const standard = ['通常形态', '通常形態', 'Standard Form', '通常のすがた']
 const special = {
-  128: '关都的样子',
-  901: '通常形态',
-  1017: '碧草面具',
-  550: '红条纹',
-  211: '城都的样子',
-  666: '花园花纹',
-  479: '通常形态',
+  128: ['关都的样子', '關都的樣子', 'Kantonian Form', 'カントーのすがた'],
+  901: standard,
+  550: ['红条纹', '紅條紋', 'Red-Striped Form', 'あかすじのすがた'],
+  211: ['城都的样子', '城都的樣子', 'Johtonian Form', 'ジョウトのすがた'],
+  479: standard,
 }
 const sweets = {
-  strawberry: '草莓',
-  berry: '野莓',
-  love: '爱心',
-  star: '星星',
-  clover: '幸运草',
-  flower: '花朵',
-  ribbon: '缎带',
+  strawberry: ['草莓', '草莓', 'いちご'],
+  berry: ['野莓', '野莓', 'ベリー'],
+  love: ['爱心', '愛心', 'ハート'],
+  star: ['星星', '星星', 'スター'],
+  clover: ['幸运草', '幸運草', 'よつば'],
+  flower: ['花朵', '花朵', 'おはな'],
+  ribbon: ['缎带', '緞帶', 'リボン'],
+}
+const female = ['雌性', '雌性', 'Female', 'メス']
+function labels(id, row, base) {
+  if (dimorphic.includes(id)) return base ? ['雄性', '雄性', 'Male', 'オス'] : female
+  if (base && special[id]) return special[id]
+  if (id === 201) {
+    const glyph = row.form_identifier.toUpperCase().replace('EXCLAMATION', '!').replace('QUESTION', '?')
+    return [glyph, glyph, glyph, glyph]
+  }
+  // Minior is stored by core color, regardless of its meteor shell.
+  const names = formNames[id === 774 && base ? 10255 : row.id]
+  // Keep the existing Simplified Chinese search labels for Blue and Indigo Core.
+  if (id === 774 && ['blue', 'indigo'].includes(row.form_identifier)) {
+    return [row.form_identifier === 'blue' ? '蓝色核心' : '靛蓝色核心', names[4], names[9], names[11]]
+  }
+  if (id === 869) {
+    const sweet = sweets[row.form_identifier.split('-').at(-2)]
+    const flavor = (row.form_order - 1) % 9
+    const cream = formNames[flavor ? 10345 + flavor : 869]
+    return [
+      cream[12] + ' · ' + sweet[0],
+      cream[4] + ' · ' + sweet[1],
+      names[9],
+      cream[11] + ' · ' + sweet[2],
+    ]
+  }
+  if (!names?.[12]) return base ? standard : []
+  const breed = { 10250: 'コンバット種', 10251: 'ブレイズ種', 10252: 'ウォーター種' }[row.pokemon_id]
+  return [names[12], names[4], names[9], breed ? names[11] + '（' + breed + '）' : names[11]]
 }
 const formRows = read('pokemon_forms')
 function aliases(name) {
@@ -74,9 +101,13 @@ function image(value, fallback) {
   if (!images.has(String(value))) images.set(String(value), images.size)
   return images.get(String(value))
 }
-function add(id, label, flag, sprite, tid = id) {
+function add(id, [label, tw, en, ja], flag, sprite, tid = id, code) {
   ;(forms[id] ??= []).push({
     label,
+    tw,
+    en,
+    ja,
+    code,
     flag,
     pic: image(sprite, id),
     types: types[tid],
@@ -96,7 +127,6 @@ for (const row of formRows) {
     continue
   const base = +row.id === id
   let flag = 0,
-    label = formNames.get(row.id) || '',
     sprite = pid
   if (!base) {
     if (regionForms.includes(pid)) flag = REGION
@@ -109,42 +139,33 @@ for (const row of formRows) {
     if (pid === id && ![855, 1013].includes(id)) sprite = id + '-' + row.form_identifier
     if (pid === 10251 || pid === 10252) flag = FORM
   }
-  if (base) label = special[id] ?? label
-  if (id === 201)
-    label = row.form_identifier.toUpperCase().replace('EXCLAMATION', '!').replace('QUESTION', '?')
-  if (id === 774) {
-    sprite = base ? 10136 : pid
-    label = ['红色核心', '橙色核心', '黄色核心', '绿色核心', '蓝色核心', '靛蓝色核心', '紫色核心'][
-      sprite - 10136
-    ]
-  }
-  if (id === 869) {
-    const sweet = row.form_identifier.split('-').at(-2)
-    label =
-      formNames.get(String((row.form_order - 1) % 9 === 0 ? 869 : 10345 + ((row.form_order - 1) % 9))) +
-      ' · ' +
-      sweets[sweet]
-  }
-  if (dimorphic.includes(id)) label = base ? '雄性' : '雌性'
-  add(id, label, flag, sprite, pid)
+  if (id === 774 && base) sprite = 10136
+  const code = dimorphic.includes(id) ? (base ? 'male' : 'female') : row.form_identifier
+  add(id, labels(id, row, base), flag, sprite, pid, code || undefined)
 }
 for (const id of [450, 521, 593, 668])
-  if (forms[id].length === 1) add(id, '雌性', GENDER, 'female-' + id)
+  if (forms[id].length === 1) add(id, female, GENDER, 'female-' + id, id, 'female')
 const catalog = {}
 for (const row of read('pokemon_species')) {
   const id = +row.id
   if (id > 1025) continue
-  if (!forms[id]?.length) add(id, '', 0, id)
-  const name = names.get(id)[12],
-    en = names.get(id)[9]
+  if (!forms[id]?.length) add(id, [], 0, id)
+  const { 12: name, 4: tw, 9: en, 11: ja } = names.get(id)
+  if (!name || !tw || !en || !ja) throw Error('Missing species translation ' + id)
   if (forms[id].length === 1) {
-    forms[id][0].label = ''
-    forms[id][0].keywords = []
-  } else if (!forms[id][0].label) forms[id][0].label = '通常形态'
+    const { flag, pic, types } = forms[id][0]
+    forms[id][0] = { label: '', flag, pic, types, keywords: [] }
+  } else
+    for (const f of forms[id]) {
+      if (!f.label || !f.tw || !f.en || !f.ja)
+        throw Error('Missing form translation ' + id + ' ' + JSON.stringify(f))
+    }
   catalog[id] = {
     id,
     name,
+    tw,
     en,
+    ja,
     keywords: aliases(name),
     parent: +row.evolves_from_species_id,
     dex: dex[id] || {},
