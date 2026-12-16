@@ -47,6 +47,7 @@ import {
   versions,
 } from './model'
 import type { Catalog, Core, Mode, Slot } from './model'
+import { useBoxSwipe } from './useBoxSwipe'
 import './style.css'
 
 const icons = [
@@ -241,13 +242,13 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
   const [limit, setLimit] = useState(30)
   const input = useRef<HTMLInputElement>(null)
   const results = useRef<HTMLDivElement>(null)
-  const touch = useRef<[number, number]>([0, 0])
   const { slots, cells, boxes } = useMemo(
     () => arrange(core, catalog, mode, flags),
     [core, catalog, mode, flags],
   )
   const matches = useMemo(() => search(slots, query, mode), [slots, query, mode])
   const s = cells[pos] || slots[0]
+  const grid = useBoxSwipe((step) => go(s.box + step))
   const start = (s.box - 1) * 30
   const open = focus && !!query.trim()
   const section = mode === 'sv' ? sections[s.region] : mode === 'kanto' ? '关都' : '全国'
@@ -488,19 +489,7 @@ function App({ core, catalog }: { core: Core; catalog: Catalog }) {
                 </button>
               </nav>
             </div>
-            <div
-              className="grid"
-              onTouchStart={(e) => {
-                const t = e.touches[0]
-                touch.current = [t.clientX, t.clientY]
-              }}
-              onTouchEnd={(e) => {
-                const t = e.changedTouches[0],
-                  dx = t.clientX - touch.current[0]
-                if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(t.clientY - touch.current[1]) * 1.5)
-                  go(s.box + (dx > 0 ? -1 : 1))
-              }}
-            >
+            <div className="grid" ref={grid}>
               <span />
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <span className={s.col === i ? 'lit' : ''} key={i}>

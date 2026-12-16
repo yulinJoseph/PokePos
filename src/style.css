@@ -344,7 +344,15 @@ nav svg {
   grid-template-columns: 18px repeat(6, minmax(0, 1fr));
   grid-template-rows: 18px repeat(5, clamp(80px, 10.6vh, 102px));
   gap: 8px;
-  touch-action: pan-y;
+  overflow: hidden;
+}
+.grid,
+.grid .cell {
+  overscroll-behavior-x: contain;
+  touch-action: pan-y pinch-zoom;
+}
+.grid .cell:focus-visible {
+  outline-offset: -3px;
 }
 .grid > span {
   display: grid;
@@ -1002,5 +1010,15 @@ form input:checked:before {
   }
   .tools {
     gap: 4px;
+  }
+}
+@media (max-width: 550px) and (pointer: coarse) {
+  .board {
+    padding-inline: 10px;
+  }
+  /* Include the phone's edge gutters in the swipe area without moving the cells. */
+  .grid {
+    margin-inline: calc(50% - 50vw);
+    padding-inline: calc(50vw - 50%);
   }
 }

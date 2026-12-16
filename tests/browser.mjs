@@ -31,6 +31,55 @@ try {
     assert.equal(new Set(sizes.map((i) => i[0])).size, 6)
     assert.equal(new Set(sizes.map((i) => i[1])).size, 5)
   }
+  // Dispatch native touch sequences so the browser can also handle vertical panning.
+  await p.setViewportSize({ width: 390, height: 640 })
+  const session = await ctx.newCDPSession(p)
+  const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const box = p.locator('.jump b')
+  const grid = await p.locator('.grid').boundingBox()
+  const y = Math.round(grid.y + grid.height / 2)
+  await p.evaluate(() => {
+    window.prevented = []
+    for (const type of ['touchstart', 'touchmove']) {
+      document.addEventListener(type, (e) => {
+        if (e.defaultPrevented) window.prevented.push(type)
+      })
+    }
+  })
+  const swipe = async (from, to, dy = 0) => {
+    await p.evaluate(() => (window.prevented.length = 0))
+    await touch('touchStart', { x: from, y })
+    for (let i = 1; i <= 5; i++) {
+      await touch('touchMove', { x: from + ((to - from) * i) / 5, y: y + (dy * i) / 5 })
+    }
+    await touch('touchEnd')
+    return p.evaluate(() => window.prevented)
+  }
+  const url = p.url()
+  assert.ok((await swipe(290, 90)).includes('touchmove'))
+  assert.equal(await box.innerText(), '盒子 02')
+  assert.ok((await swipe(5, 160)).includes('touchstart'))
+  assert.equal(await box.innerText(), '盒子 01')
+  assert.ok((await swipe(385, 180)).includes('touchstart'))
+  assert.equal(await box.innerText(), '盒子 02')
+  await swipe(120, 145)
+  await touch('touchStart', { x: 250, y })
+  await touch('touchMove', { x: 140, y })
+  await touch('touchCancel')
+  await touch('touchStart', { x: 230, y }, { x: 280, y })
+  await touch('touchMove', { x: 130, y }, { x: 180, y })
+  await touch('touchEnd')
+  assert.equal(await box.innerText(), '盒子 02')
+  await swipe(110, 260)
+  assert.equal(await box.innerText(), '盒子 01')
+  await swipe(110, 260)
+  assert.equal(await box.innerText(), '盒子 01')
+  assert.equal(p.url(), url)
+  assert.deepEqual(await swipe(180, 190, -130), [])
+  await p.waitForFunction(() => window.scrollY > 0)
+  assert.equal(await box.innerText(), '盒子 01')
+  await session.detach()
+  await p.evaluate(() => window.scrollTo(0, 0))
   await p.setViewportSize({ width: 390, height: 844 })
   await input.fill('伊布')
   assert.equal(await p.locator('.results button').count(), 8)
